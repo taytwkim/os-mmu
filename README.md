@@ -21,7 +21,7 @@ Arguments can be provided in any order.
 
 * `-f` sets the number of frames (can be up to 128).
 * `-a` sets the eviction algorithm. More below.
-* `-o` sets logging options.
+* `-o` sets output options.
     * `O` prints the trace for instructions and memory operations.
     * `P` prints the page table for each process at the end of the simulation.
     * `F` prints the frame table at the end of the simulation.

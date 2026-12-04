@@ -4,7 +4,8 @@
 
 #include "process.hpp"
 
-// Read rfile and store random numbers in a vector.
+// Read rfile, update NUM_RAND_VALS, and
+// store random values in RAND_VALS.
 void parseRandomFile(
     std::ifstream& RAND_FILE,
     int& NUM_RAND_VALS,
@@ -19,14 +20,18 @@ int getRandom(
     int burst
 );
 
-// Find the next valid line and return true.
-bool readNextValidInputLine(
-    std::ifstream& INPUT_FILE,
-    std::string& INPUT_LINE
-);
-
+// Create Process objects and push them to PROCESSES.
 bool parseProcessFromInputFile(
     std::ifstream& INPUT_FILE,
     std::string& INPUT_LINE,
     std::vector<Process>& PROCESSES
+);
+
+// Read instruction from the input file and
+// update inst_type and inst_val.
+bool getNextInstruction(
+    std::ifstream& INPUT_FILE,
+    std::string& INPUT_LINE,
+    char& inst_type,
+    int& inst_val
 );

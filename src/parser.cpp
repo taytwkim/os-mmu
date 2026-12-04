@@ -5,7 +5,6 @@
 
 #include "process.hpp"
 
-// Read rfile and store random numbers in a vector.
 void parseRandomFile(
     std::ifstream& RAND_FILE,
     int& NUM_RAND_VALS,
@@ -22,7 +21,6 @@ void parseRandomFile(
     }
 }
 
-// Get next random number, wrap around if necessary.
 int getRandom(
     const int& NUM_RAND_VALS,
     const std::vector<int>& RAND_VALS,
@@ -35,8 +33,7 @@ int getRandom(
     return val;
 }
 
-// Find the next valid line and return true.
-bool readNextValidInputLine(
+static bool readNextValidInputLine(
     std::ifstream& INPUT_FILE,
     std::string& INPUT_LINE
 )
@@ -98,5 +95,31 @@ bool parseProcessFromInputFile(
         PROCESSES.push_back(process);
     }
 
+    return true;
+}
+
+bool getNextInstruction(
+    std::ifstream& INPUT_FILE,
+    std::string& INPUT_LINE,
+    char& inst_type,
+    int& inst_val
+)
+{
+    if (!readNextValidInputLine(INPUT_FILE, INPUT_LINE)) {
+        return false;
+    }
+
+    std::istringstream fields(INPUT_LINE);
+
+    char type;
+    int value;
+    
+    if (!(fields >> type >> value)) {
+        return false;
+    }
+
+    inst_type = type;
+    inst_val = value;
+    
     return true;
 }
