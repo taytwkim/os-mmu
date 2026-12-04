@@ -1,6 +1,6 @@
 #pragma once
 
-#include <iostream>
+#include <deque>
 #include <vector>
 
 enum Frame_Eviction_Policy {
@@ -14,31 +14,19 @@ enum Frame_Eviction_Policy {
 
 struct FTE {
     int pid = -1;
-    int virtualPage = -1;
+    int vpage = -1;
 };
 
-class Pager {
+class Frame_Table {
 private:
     int num_frames;
     std::vector<FTE> frame_table;
-    int select_victim_frame();
+    std::deque<int> free_pool;
 
 public:
-    Pager(int num_frames) : num_frames(num_frames), frame_table(num_frames) {}
-    int get_num_frame() const { return num_frames; }
-    FTE* get_frame(int index) { return &frame_table[index]; }
+    Frame_Table(int num_frames = 0);
+    int get_num_frames() const { return num_frames; }
+    FTE* get_fte(int frame_index) { return &frame_table[frame_index]; }
+    int try_free_pool();
+    void print_frame_table() const;
 };
-
-inline void print_frame_table(const std::vector<FTE>& frame_table)
-{
-    std::cout << "FT:";
-    for (const FTE& frame : frame_table) {
-        if (frame.pid == -1) {
-            std::cout << " *";
-        }
-        else {
-            std::cout << ' ' << frame.pid << ':' << frame.virtualPage;
-        }
-    }
-    std::cout << '\n';
-}

@@ -1,11 +1,11 @@
 #include <fstream>
 #include <iostream>
-#include <memory>
 #include <string>
 #include <unistd.h>
 #include <vector>
 
 #include "frame.hpp"
+#include "pager.hpp"
 #include "parser.hpp"
 #include "process.hpp"
 
@@ -28,7 +28,49 @@ Frame_Eviction_Policy POLICY;
 
 std::vector<Process> PROCESSES;
 
-std::unique_ptr<Pager> PAGER;
+Frame_Table FRAME_TABLE;
+
+Pager *PAGER;
+
+void evict_frame(int victim)
+{
+    if (victim < 0) {
+        return;
+    }
+
+    FTE* victim_frame = FRAME_TABLE.get_fte(victim);
+    
+    if (victim_frame->pid == -1) {
+        return;
+    }
+
+    Process& proc = PROCESSES[victim_frame->pid];
+    PTE& pte = proc.page_table[victim_frame->vpage];
+
+    pte.setPresent(false);
+    
+    if (OUTPUT_OPTION_O_FLAG) {
+        std::cout << " UNMAP " << victim_frame->pid << ':' << victim_frame->vpage << '\n';
+    }
+
+    if (pte.isModified()) {
+        bool file_mapped = pte.isFileMapped();
+        if (OUTPUT_OPTION_O_FLAG) {
+            std::cout << (file_mapped ? " FOUT\n" : " OUT\n");
+        }
+        if (!file_mapped) {
+            pte.setHasBeenPagedOut(true);
+        }
+    }
+
+    // Clear PTE flags.
+    pte.setReferenced(false);
+    pte.setModified(false);
+
+    // Clear frame.
+    victim_frame->pid = -1;
+    victim_frame->vpage = -1;
+}
 
 void Simulation()
 {
@@ -62,7 +104,7 @@ void Simulation()
 
             Process& proc = PROCESSES[curr_process_pid];
             int vpage = inst_val;
-            PTE& pte = proc.pageTable[vpage];
+            PTE& pte = proc.page_table[vpage];
 
             if (!pte.isPresent()) {
                 // Page fault exception
@@ -80,18 +122,19 @@ void Simulation()
                     continue;
                 }
                 
+                int victim = PAGER->get_frame();
+                evict_frame(victim);
+
                 if (pte.isFileMapped()) {
                     // If the page is file mapped, 
                     // bring in the file.
                     std::cout << "FIN\n";
                 }
-                
                 else if (pte.hasBeenPagedOut()) {
                     // If the page was previously paged out,
                     // bring the page back from the swap space.
                     std::cout << " IN\n";
                 }
-
                 else {
                     std::cout << " ZERO\n";
                 }
@@ -201,7 +244,11 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
-    PAGER = std::make_unique<Pager>(num_frames);
+    FRAME_TABLE = Frame_Table(num_frames);
+    
+    FIFO_Pager fifo(FRAME_TABLE);
+    PAGER = &fifo;
+    
     Simulation();
     
     return 0;

@@ -16,7 +16,7 @@ int Process::find_vma_index(int vpage) const
 
 void Process::pte_first_init(int vpage)
 {
-    PTE& pte = pageTable[vpage];
+    PTE& pte = page_table[vpage];
     pte.setInitialized(true);
 
     int vma_index = find_vma_index(vpage);
@@ -38,7 +38,7 @@ void Process::print_page_table() const
 
     for (int virtualPage = 0; virtualPage < NUM_VIRTUAL_PAGES; ++virtualPage) {
         
-        const PTE& pte = pageTable[virtualPage];
+        const PTE& pte = page_table[virtualPage];
         
         if (pte.isPresent()) {
             std::cout << ' ' << virtualPage << ':'

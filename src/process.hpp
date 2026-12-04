@@ -69,7 +69,7 @@ struct Process {
     int pid;
     int num_VMA;
     std::vector<VMA> VMAs;
-    std::array<PTE, NUM_VIRTUAL_PAGES> pageTable{};
+    std::array<PTE, NUM_VIRTUAL_PAGES> page_table{};
 
     int find_vma_index(int vpage) const;
     void pte_first_init(int vpage);
