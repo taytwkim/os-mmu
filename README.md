@@ -28,3 +28,17 @@ Arguments can be provided in any order.
     * `S` prints additional per-process and total metrics.
 
 `rfile` is a file containing random numbers. It is used to seed a uniform repeatable behavior.
+
+### Testing
+
+There are scripts for testing and grading.
+
+```bash
+mkdir -p myout
+
+# write results to myout
+./runit.sh myout ./mmu
+
+# compare myout with reference output
+./gradeit.sh refout myout
+```

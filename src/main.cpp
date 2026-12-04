@@ -1,5 +1,7 @@
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <string>
 #include <unistd.h>
 #include <vector>
@@ -11,10 +13,29 @@
 
 // Usage: ./mmu –f<num_frames> -a<algo> [-o<options>] inputfile randomfile
 
-bool OUTPUT_OPTION_O_FLAG;
-bool OUTPUT_OPTION_P_FLAG;
-bool OUTPUT_OPTION_F_FLAG;
-bool OUTPUT_OPTION_S_FLAG;
+bool OUTPUT_OPTION_O_FLAG;  // print trace
+bool OUTPUT_OPTION_P_FLAG;  // print process tables at the end of simulation
+bool OUTPUT_OPTION_F_FLAG;  // print frame table
+bool OUTPUT_OPTION_S_FLAG;  // print per-process stats
+
+// # cycles for each operation
+const std::map<std::string, int> COSTS = {
+    {"r", 1},
+    {"w", 1},
+    {"c", 130},
+    {"e", 1230},
+    {"MAP", 350},
+    {"UNMAP", 410},
+    {"IN", 3200},
+    {"OUT", 2750},
+    {"FIN", 2350},
+    {"FOUT", 2800},
+    {"ZERO", 150},
+    {"SEGV", 440},
+    {"SEGPROT", 410},
+};
+
+unsigned long long TOTAL_COST = 0;
 
 std::ifstream INPUT_FILE;
 std::string INPUT_LINE;
@@ -25,40 +46,37 @@ int NUM_RAND_VALS;
 int RAND_INDEX;
 
 Frame_Eviction_Policy POLICY;
-
 std::vector<Process> PROCESSES;
-
 Frame_Table FRAME_TABLE;
-
 Pager *PAGER;
 
-void evict_frame(int victim)
+// Unmap page of the evicted frame.
+void evict_frame(FTE* victim_fte)
 {
-    if (victim < 0) {
-        return;
-    }
-
-    FTE* victim_frame = FRAME_TABLE.get_fte(victim);
-    
-    if (victim_frame->pid == -1) {
-        return;
-    }
-
-    Process& proc = PROCESSES[victim_frame->pid];
-    PTE& pte = proc.page_table[victim_frame->vpage];
+    Process& proc = PROCESSES[victim_fte->pid];
+    PTE& pte = proc.page_table[victim_fte->vpage];
 
     pte.setPresent(false);
+
+    ++proc.stats.unmaps;
+    TOTAL_COST += COSTS.at("UNMAP");
     
     if (OUTPUT_OPTION_O_FLAG) {
-        std::cout << " UNMAP " << victim_frame->pid << ':' << victim_frame->vpage << '\n';
+        std::cout << " UNMAP " << victim_fte->pid << ':' << victim_fte->vpage << '\n';
     }
 
+    // Write back dirty pages.
     if (pte.isModified()) {
         bool file_mapped = pte.isFileMapped();
         if (OUTPUT_OPTION_O_FLAG) {
             std::cout << (file_mapped ? " FOUT\n" : " OUT\n");
         }
-        if (!file_mapped) {
+        if (file_mapped) {
+            ++proc.stats.fouts;
+            TOTAL_COST += COSTS.at("FOUT");
+        } else {
+            ++proc.stats.outs;
+            TOTAL_COST += COSTS.at("OUT");
             pte.setHasBeenPagedOut(true);
         }
     }
@@ -68,16 +86,61 @@ void evict_frame(int victim)
     pte.setModified(false);
 
     // Clear frame.
-    victim_frame->pid = -1;
-    victim_frame->vpage = -1;
+    victim_fte->pid = -1;
+    victim_fte->vpage = -1;
+}
+
+void process_exit_cleanup(int pid)
+{
+    // Exit current process.
+    // Walk its page table in order, unmap resident pages,
+    // write back dirty file-mapped pages with FOUT,
+    // and return the frames to the free pool.
+
+    Process& proc = PROCESSES[pid];
+    std::array<PTE, NUM_VIRTUAL_PAGES>& page_table = proc.page_table;
+
+    if (OUTPUT_OPTION_O_FLAG) {
+        std::cout << "EXIT current process " << pid << '\n';
+    }
+
+    int vpage = 0;
+
+    for (PTE& pte : page_table) {
+        if (pte.isPresent()) {
+            ++proc.stats.unmaps;
+            TOTAL_COST += COSTS.at("UNMAP");
+            if (OUTPUT_OPTION_O_FLAG) {
+                std::cout << " UNMAP " << pid << ':' << vpage << '\n';
+            }
+            if (pte.isModified() and pte.isFileMapped()) {
+                ++proc.stats.fouts;
+                TOTAL_COST += COSTS.at("FOUT");
+                if (OUTPUT_OPTION_O_FLAG) {
+                    std::cout << " FOUT\n";
+                }
+            }
+
+            int frame_id = pte.getFrameNumber();
+            FTE *fte =  FRAME_TABLE.get_fte(frame_id);
+            fte->pid = -1;
+            fte->vpage = -1;
+            FRAME_TABLE.push_free_pool(frame_id);
+        }
+
+        pte = PTE{}; // clear the PTE
+        ++vpage;
+    }
 }
 
 void Simulation()
 {
-    int curr_process_pid;
+    int curr_proc_pid;
+    int inst_index = 0;
     char inst_type;
     int inst_val;
-    int inst_index = 0;
+    unsigned long num_context_switch = 0;
+    unsigned long num_proc_exit = 0;
 
     while (getNextInstruction(INPUT_FILE, INPUT_LINE, inst_type, inst_val)) {
         if (OUTPUT_OPTION_O_FLAG) {
@@ -88,55 +151,80 @@ void Simulation()
 
         if (inst_type == 'c') {
             // Context switch, inst_val = pid.
-            curr_process_pid = inst_val;
-            continue;
+            curr_proc_pid = inst_val;
+            ++num_context_switch;
+            TOTAL_COST += COSTS.at("c");
         }
         else if (inst_type == 'e') {
-            // Exit the current process.
-            // Walk its page table in order, unmap resident pages,
-            // write back dirty file-mapped pages with FOUT,
-            // and return the frames to the free pool.
+            ++num_proc_exit;
+            TOTAL_COST += COSTS.at("e");
+            process_exit_cleanup(curr_proc_pid);
         } 
         else if (inst_type == 'r' || inst_type == 'w') {
             // Access the current process's virtual page, inst_val = vpage.
             // Once the page is present, set its referenced bit.
             // For a write, report SEGPROT if protected or set the modified bit.
 
-            Process& proc = PROCESSES[curr_process_pid];
+            TOTAL_COST += COSTS.at(inst_type == 'r' ? "r" : "w");
+            Process& proc = PROCESSES[curr_proc_pid];
             int vpage = inst_val;
             PTE& pte = proc.page_table[vpage];
-
+            
+            // Page fault exception
             if (!pte.isPresent()) {
-                // Page fault exception
-
                 if (!pte.isInitialized()) {
-                    // First page fault for this vpage.
+                    // First time accessing this vpage.
                     // Set isWriteProtected and isFileMapped.
                     proc.pte_first_init(vpage);
                 }
 
                 if (!pte.isValidVMA()) {
+                    ++proc.stats.segv;
+                    TOTAL_COST += COSTS.at("SEGV");
                     if (OUTPUT_OPTION_O_FLAG) {
                         std::cout << " SEGV\n";
                     }
                     continue;
                 }
                 
-                int victim = PAGER->get_frame();
-                evict_frame(victim);
+                int frame_index = PAGER->get_frame();
+                FTE* fte = FRAME_TABLE.get_fte(frame_index);
+
+                if (fte->pid != -1) {
+                    // frame was not free
+                    evict_frame(fte);
+                }
+
+                const char* op;
 
                 if (pte.isFileMapped()) {
-                    // If the page is file mapped, 
-                    // bring in the file.
-                    std::cout << "FIN\n";
+                    op = "FIN";
+                    ++proc.stats.fins;
                 }
                 else if (pte.hasBeenPagedOut()) {
-                    // If the page was previously paged out,
-                    // bring the page back from the swap space.
-                    std::cout << " IN\n";
+                    op = "IN";
+                    ++proc.stats.ins;
                 }
                 else {
-                    std::cout << " ZERO\n";
+                    op = "ZERO";
+                    ++proc.stats.zeros;
+                }
+                
+                TOTAL_COST += COSTS.at(op);
+
+                // Update frame with new pid, vpage.
+                fte->pid = curr_proc_pid;
+                fte->vpage = vpage;
+
+                pte.setFrameNumber(frame_index);
+                pte.setPresent(true);
+                
+                ++proc.stats.maps;
+                TOTAL_COST += COSTS.at("MAP");
+
+                if (OUTPUT_OPTION_O_FLAG) {
+                    std::cout << ' ' << op << '\n';
+                    std::cout << " MAP " << frame_index << '\n';
                 }
             }
 
@@ -144,12 +232,39 @@ void Simulation()
 
             if (inst_type == 'w') {
                 if (pte.isWriteProtected()) {
-                    // SEGPROT
+                    ++proc.stats.segprot;
+                    TOTAL_COST += COSTS.at("SEGPROT");
+                    if (OUTPUT_OPTION_O_FLAG) {
+                        std::cout << " SEGPROT\n";
+                    }
+                } else {
+                    pte.setModified(1);
                 }
-
-                pte.setModified(1);
             }
         }
+    }
+
+    if (OUTPUT_OPTION_P_FLAG) {
+        for (const Process& proc : PROCESSES) {
+            proc.print_page_table();
+        }
+    }
+
+    if (OUTPUT_OPTION_F_FLAG) {
+        FRAME_TABLE.print_frame_table();
+    }
+
+    if (OUTPUT_OPTION_S_FLAG) {
+        for (const Process& proc : PROCESSES) {
+            const Process_Stats& stats = proc.stats;
+            std::cout << "PROC[" << proc.pid << "]: U=" << stats.unmaps
+                      << " M=" << stats.maps << " I=" << stats.ins
+                      << " O=" << stats.outs << " FI=" << stats.fins
+                      << " FO=" << stats.fouts << " Z=" << stats.zeros
+                      << " SV=" << stats.segv << " SP=" << stats.segprot << '\n';
+        }
+        std::cout << "TOTALCOST " << inst_index << ' ' << num_context_switch
+                  << ' ' << num_proc_exit << ' ' << TOTAL_COST << ' ' << sizeof(PTE) << '\n';
     }
 }
 
@@ -221,6 +336,11 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
+    if (num_frames < 1 || num_frames > 128) {
+        std::cerr << "-f: frame count must be between 1 and 128.\n";
+        return EXIT_FAILURE;
+    }
+
     char *input_filename = argv[optind];
     INPUT_FILE.open(input_filename);
 
@@ -245,7 +365,6 @@ int main(int argc, char *argv[])
     }
 
     FRAME_TABLE = Frame_Table(num_frames);
-    
     FIFO_Pager fifo(FRAME_TABLE);
     PAGER = &fifo;
     

@@ -5,7 +5,7 @@ Pager::Pager(Frame_Table& frame_table) : frame_table(frame_table) {}
 int Pager::get_frame()
 {
     int frame = frame_table.try_free_pool();
-    if (frame == -1 && frame_table.get_num_frames() > 0) {
+    if (frame == -1) {
         return select_victim_frame();
     }
     return frame;

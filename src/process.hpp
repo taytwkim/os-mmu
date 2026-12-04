@@ -65,13 +65,31 @@ struct VMA {
     int fileMapped;
 };
 
+struct Process_Stats {
+    unsigned long unmaps = 0;
+    unsigned long maps = 0;
+    unsigned long ins = 0;
+    unsigned long outs = 0;
+    unsigned long fins = 0;
+    unsigned long fouts = 0;
+    unsigned long zeros = 0;
+    unsigned long segv = 0;
+    unsigned long segprot = 0;
+};
+
 struct Process {
     int pid;
     int num_VMA;
     std::vector<VMA> VMAs;
     std::array<PTE, NUM_VIRTUAL_PAGES> page_table{};
+    Process_Stats stats{};
 
     int find_vma_index(int vpage) const;
+
+    // First time accessing a vpage.
+    // Check whether vpage is in valid VMA
+    // and set writeProtected and fileMapped.
     void pte_first_init(int vpage);
+    
     void print_page_table() const;
 };

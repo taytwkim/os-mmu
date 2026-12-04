@@ -1,7 +1,5 @@
 #!/bin/bash
 
-#example ./gradeit.sh dir1 dir2 logfile
-
 INPUTS=${INPUTS:-"`seq 1 11`"}
 ALGOS=${ALGOS:-" f  r  c  e  a  w"}
 FRAMES=${FRAMES:-"16 31"}
@@ -10,7 +8,7 @@ DIR1=$1
 DIR2=$2
 LOG=${3:-${DIR2}/LOG.txt}
 
-[[ ${#} -lt 2 ]] && echo "usage: $0 <refoutdir> <youroutdir>" && exit
+[[ ${#} -lt 2 ]] && echo "usage: $0 <refoutdir> <youroutdir> [logfile]" && exit
 [[ ! -d ${DIR1} ]] && echo "refoutdir <$DIR1> does not exist"  && exit
 [[ ! -d ${DIR2} ]]  && echo "youroutdir <$DIR2> does not exist"  && exit
 

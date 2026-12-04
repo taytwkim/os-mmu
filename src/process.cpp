@@ -50,6 +50,5 @@ void Process::print_page_table() const
             std::cout << (pte.hasBeenPagedOut() ? " #" : " *");
         }
     }
-
     std::cout << '\n';
 }

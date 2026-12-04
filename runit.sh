@@ -1,15 +1,16 @@
 #!/bin/bash
 
-[[ ${#} -lt 2 ]] && echo "usage: $0 <outputdir> <scheduler+optionalargs>" && exit
+[[ ${#} -lt 2 ]] && echo "usage: $0 <outputdir> <mmu> [mmu options]" && exit
 
-INDIR=${INDIR:-.}
+RFILE=${RFILE:-${INDIR:-.}/rfile}
+INDIR=${INDIR:-input}
 OUTDIR=$1
 PROG=$2
 shift 2
 PARGS=${*:--oOPFS}
 
 INPUTS=${INPUTS:-`seq 1 11`}
-ALGOS=${ALOGS:-"f r c e a w"}
+ALGOS=${ALGOS:-${ALOGS:-"f r c e a w"}}
 FRAMES=${FRAMES:-"16 31"}
 
 [[ ! -x ${PROG} ]]   && echo "program <$PROG> is not executable" && exit
@@ -104,7 +105,7 @@ for I in ${INPUTS}; do
       for F in ${FRAMES}; do
         OUTF="${OUTDIR}/out${I}_${F}_${A}"
 
-        monitor ${OUTF} ${PROG} -f${F} -a${A} ${PARGS} ${INDIR}/in${I} ${INDIR}/rfile
+        monitor ${OUTF} ${PROG} -f${F} -a${A} ${PARGS} ${INDIR}/in${I} ${RFILE}
 
         OUTPUT=`egrep "^TOTAL" ${OUTF}`
         echo "in${I}_${F}_${A}: ${OUTPUT}"
