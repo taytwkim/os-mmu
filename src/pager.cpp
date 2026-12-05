@@ -14,7 +14,9 @@ int Pager::get_frame()
 // ========== FIFO ========== //
 
 FIFO_Pager::FIFO_Pager(Frame_Table& frame_table)
-    : Pager(frame_table), num_frames(frame_table.get_num_frames()), hand(0) {}
+    : Pager(frame_table),
+      num_frames(frame_table.get_num_frames()),
+      hand(0) {}
 
 int FIFO_Pager::select_victim_frame()
 {
@@ -26,12 +28,81 @@ int FIFO_Pager::select_victim_frame()
 // ========== RANDOM ========== //
 
 Random_Pager::Random_Pager(Frame_Table& frame_table, const std::vector<int>& rand_vals)
-    : Pager(frame_table), num_frames(frame_table.get_num_frames()),
-      num_rand_val(rand_vals.size()), rand_vals(rand_vals), rand_index(0) {}
+    : Pager(frame_table),
+      num_frames(frame_table.get_num_frames()),
+      num_rand_val(rand_vals.size()),
+      rand_vals(rand_vals), 
+      rand_index(0) {}
 
 int Random_Pager::select_victim_frame()
 {
     int victim = rand_vals[rand_index] % num_frames;
     rand_index = (rand_index + 1) % num_rand_val;
+    return victim;
+}
+
+// ========== Clock ========== //
+
+Clock_Pager::Clock_Pager(Frame_Table& frame_table, std::vector<Process>& processes)
+    : Pager(frame_table),
+      num_frames(frame_table.get_num_frames()),
+      processes(processes),
+      hand(0) {}
+
+int Clock_Pager::select_victim_frame()
+{
+    while (true) {
+        int victim = hand;
+        hand = (hand + 1) % num_frames;
+
+        FTE* fte = frame_table.get_fte(victim);
+        PTE& pte = processes[fte->pid].page_table[fte->vpage];
+        
+        if (!pte.isReferenced()) {
+            return victim;
+        }
+
+        pte.setReferenced(false);
+    }
+}
+
+// ========== Enhanced Second Chance ========== //
+
+ESC_Pager::ESC_Pager(Frame_Table& frame_table, std::vector<Process>& processes, const int& inst_index)
+    : Pager(frame_table),
+      num_frames(frame_table.get_num_frames()),
+      processes(processes),
+      hand(0),
+      curr_inst_index(inst_index),
+      last_cleared_index(0) {}
+
+int ESC_Pager::select_victim_frame()
+{
+    bool clear_references = curr_inst_index - last_cleared_index >= 48;
+    int best_class = 4;
+    int victim = hand;
+
+    for (int offset = 0; offset < num_frames; ++offset) {
+        int frame_index = (hand + offset) % num_frames;
+        FTE* fte = frame_table.get_fte(frame_index);
+        PTE& pte = processes[fte->pid].page_table[fte->vpage];
+        int frame_class = 2 * pte.isReferenced() + pte.isModified();
+
+        if (frame_class < best_class) {
+            best_class = frame_class;
+            victim = frame_index;
+        }
+
+        if (clear_references) {
+            pte.setReferenced(false);
+        } else if (frame_class == 0) {
+            break;
+        }
+    }
+
+    if (clear_references) {
+        last_cleared_index = curr_inst_index;
+    }
+    hand = (victim + 1) % num_frames;
     return victim;
 }

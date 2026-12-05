@@ -3,15 +3,6 @@
 #include <deque>
 #include <vector>
 
-enum Frame_Eviction_Policy {
-    FIFO,
-    RANDOM,
-    CLOCK,
-    ESC,    // Enhanced Second Chance
-    AGING,
-    WORKING_SET
-};
-
 struct FTE {
     int pid = -1;
     int vpage = -1;

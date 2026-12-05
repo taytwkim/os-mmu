@@ -36,6 +36,7 @@ const std::map<std::string, int> COSTS = {
 };
 
 unsigned long long TOTAL_COST = 0;
+int INST_INDEX = 0;
 
 std::ifstream INPUT_FILE;
 std::string INPUT_LINE;
@@ -119,14 +120,12 @@ void process_exit_cleanup(int pid)
                     std::cout << " FOUT\n";
                 }
             }
-
             int frame_id = pte.getFrameNumber();
             FTE *fte =  FRAME_TABLE.get_fte(frame_id);
             fte->pid = -1;
             fte->vpage = -1;
             FRAME_TABLE.push_free_pool(frame_id);
         }
-
         pte = PTE{}; // clear the PTE
         ++vpage;
     }
@@ -135,7 +134,6 @@ void process_exit_cleanup(int pid)
 void Simulation()
 {
     int curr_proc_pid;
-    int inst_index = 0;
     char inst_type;
     int inst_val;
     unsigned long num_context_switch = 0;
@@ -143,10 +141,10 @@ void Simulation()
 
     while (getNextInstruction(INPUT_FILE, INPUT_LINE, inst_type, inst_val)) {
         if (OUTPUT_OPTION_O_FLAG) {
-            std::cout << inst_index << ": ==> " << inst_type << ' ' << inst_val << '\n';
+            std::cout << INST_INDEX << ": ==> " << inst_type << ' ' << inst_val << '\n';
         }
 
-        ++inst_index;
+        ++INST_INDEX;
 
         if (inst_type == 'c') {
             // Context switch, inst_val = pid.
@@ -163,7 +161,6 @@ void Simulation()
             // Access the current process's virtual page, inst_val = vpage.
             // Once the page is present, set its referenced bit.
             // For a write, report SEGPROT if protected or set the modified bit.
-
             TOTAL_COST += COSTS.at(inst_type == 'r' ? "r" : "w");
             Process& proc = PROCESSES[curr_proc_pid];
             int vpage = inst_val;
@@ -262,7 +259,7 @@ void Simulation()
                       << " FO=" << stats.fouts << " Z=" << stats.zeros
                       << " SV=" << stats.segv << " SP=" << stats.segprot << '\n';
         }
-        std::cout << "TOTALCOST " << inst_index << ' ' << num_context_switch
+        std::cout << "TOTALCOST " << INST_INDEX << ' ' << num_context_switch
                   << ' ' << num_proc_exit << ' ' << TOTAL_COST << ' ' << sizeof(PTE) << '\n';
     }
 }
@@ -364,15 +361,28 @@ int main(int argc, char *argv[])
     }
 
     FRAME_TABLE = Frame_Table(num_frames);
-    FIFO_Pager fifo(FRAME_TABLE);
-    Random_Pager random(FRAME_TABLE, RAND_VALS);
-    if (POLICY == Frame_Eviction_Policy::RANDOM) {
-        PAGER = &random;
-    } else {
-        PAGER = &fifo;
+
+    switch (POLICY) {
+        case Frame_Eviction_Policy::RANDOM: {
+            PAGER = new Random_Pager(FRAME_TABLE, RAND_VALS);
+            break;
+        }
+        case Frame_Eviction_Policy::CLOCK: {
+            PAGER = new Clock_Pager(FRAME_TABLE, PROCESSES);
+            break;
+        }
+        case Frame_Eviction_Policy::ESC: {
+            PAGER = new ESC_Pager(FRAME_TABLE, PROCESSES, INST_INDEX);
+            break;
+        }
+        case Frame_Eviction_Policy::FIFO:
+        default: {
+            PAGER = new FIFO_Pager(FRAME_TABLE);
+            break;
+        }
     }
-    
+
     Simulation();
-    
+    delete PAGER;
     return 0;
 }
