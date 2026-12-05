@@ -18,7 +18,7 @@ bool OUTPUT_OPTION_P_FLAG;  // print process tables at the end of simulation
 bool OUTPUT_OPTION_F_FLAG;  // print frame table
 bool OUTPUT_OPTION_S_FLAG;  // print per-process stats
 
-// # cycles for each operation
+// cost/cycles for each operation
 const std::map<std::string, int> COSTS = {
     {"r", 1},
     {"w", 1},
@@ -211,6 +211,8 @@ void Simulation()
                 // Update frame with new pid, vpage.
                 fte->pid = curr_proc_pid;
                 fte->vpage = vpage;
+                fte->age_reset();
+                fte->last_used_inst_index = INST_INDEX;
 
                 pte.setFrameNumber(frame_index);
                 pte.setPresent(true);
@@ -373,6 +375,14 @@ int main(int argc, char *argv[])
         }
         case Frame_Eviction_Policy::ESC: {
             PAGER = new ESC_Pager(FRAME_TABLE, PROCESSES, INST_INDEX);
+            break;
+        }
+        case Frame_Eviction_Policy::AGING: {
+            PAGER = new Aging_Pager(FRAME_TABLE, PROCESSES);
+            break;
+        }
+        case Frame_Eviction_Policy::WORKING_SET: {
+            PAGER = new Working_Set_Pager(FRAME_TABLE, PROCESSES, INST_INDEX);
             break;
         }
         case Frame_Eviction_Policy::FIFO:

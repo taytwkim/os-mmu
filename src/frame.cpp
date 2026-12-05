@@ -2,6 +2,18 @@
 
 #include <iostream>
 
+void FTE::age_right_shift() {
+    age >>= 1;
+}
+
+void FTE::age_set_leftmost_bit() {
+    age |= 0x80000000u;
+}
+
+void FTE::age_reset() {
+    age = 0;
+}
+
 Frame_Table::Frame_Table(int num_frames) :
     num_frames(num_frames), frame_table(num_frames)
 {
@@ -11,13 +23,11 @@ Frame_Table::Frame_Table(int num_frames) :
     }
 }
 
-int Frame_Table::get_num_frames() const
-{
+int Frame_Table::get_num_frames() const {
     return num_frames;
 }
 
-FTE* Frame_Table::get_fte(int frame_index)
-{
+FTE* Frame_Table::get_fte(int frame_index) {
     return &frame_table[frame_index];
 }
 
@@ -32,8 +42,7 @@ int Frame_Table::try_free_pool()
     return index;
 }
 
-void Frame_Table::push_free_pool(int frame_index)
-{
+void Frame_Table::push_free_pool(int frame_index) {
     free_pool.push_back(frame_index);
 }
 

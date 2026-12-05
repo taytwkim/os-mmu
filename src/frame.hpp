@@ -1,11 +1,18 @@
 #pragma once
 
+#include <cstdint>
 #include <deque>
 #include <vector>
 
 struct FTE {
     int pid = -1;
     int vpage = -1;
+    std::uint32_t age = 0;
+    int last_used_inst_index;
+
+    void age_right_shift();
+    void age_set_leftmost_bit();
+    void age_reset();
 };
 
 class Frame_Table {
