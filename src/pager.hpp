@@ -57,11 +57,10 @@ public:
 
 /*
  * Clock is FIFO with a second chance for recently accessed pages. 
- * It keeps a hand pointing at a frame like FIFO. 
- * When the free pool is empty, it checks the referenced bit 
- * in that frame’s PTE.
+ * 
+ * When the free pool is empty, start scanning at hand.
  *
- * if referenced == 0 → Pick this frame as the victim and advance the hand.
+ * if referenced == 0 → Pick this frame as the victim. Move hand to the frame after the victim.
  * if referenced == 1 → Clear the bit, advance the hand, and keep looking.
  */
 
@@ -87,19 +86,19 @@ public:
  *      #2   r=1     m=0
  *      #3   r=1     m=1 
  *
- * last_cleared is the inst # where we last cleared the reference bit of all frames.
+ * last_cleared is the inst # when we last cleared the r-bit of all frames.
  *
  * During frame eviction:
- *      - If we cleared r-bits within the last 48 instructions:
- *          Start at hand, stop and return if we find a #0 frame.
- *          If there is no #0, do a full scan, return the first encountered
+ *      - If we cleared the r-bits within the last 48 instructions:
+ *          Start scanning at hand, stop and return if we find a #0 frame.
+ *          If there is no #0, do a full scan, but return the first
  *          frame with the highest priority.
- *          Hand should be set as the next frame of the selected frame.
+ *          Move hand to the frame after the victim.
  * 
  *      - If we have not cleared in the last 48 instructions:
- *          Do a full scan and find the first encountered frame with the highest priority.
- *          While we're at it, clear the reference bits.
- *          Hand should be set as the next frame of the selected frame.
+ *          Do a full scan, but return the first frame with the highest priority.
+ *          While we're at it, clear the r-bits.
+ *          Move hand to the frame after the victim.
  */
 
 class ESC_Pager : public Pager {
@@ -118,15 +117,15 @@ public:
 // ========== AGING ========== //
 
 /*
- * Adds a 32-bit unsigned age to each frame.
+ * Adds a 32-bit unsigned weighted score ("age") to each frame.
  * 
  * During frame eviction,
  *      1. Right-shift age by one.
- *      2. Set the leftmost bit if PTE's referenced bit is set.
+ *      2. Set the leftmost (topmost) bit if PTE's r-bit is set.
  *      3. Clear the PTE's referenced bit.
- *      4. Find and return frame with the smallest age.
+ *      4. Find and return frame with the smallest score.
  * 
- * We still have hand, and return the first frame when there is a tie.
+ * Start scanning at hand, and return the first frame when there is a tie.
  * Reset age to zero whenever a page is mapped to the frame.
  */
 
@@ -144,15 +143,15 @@ public:
 // ========== WORKING SET ========== //
 
 /* 
- * Working set assigns each frame a last-used instruction number.
+ * Working set maintains each frame's (approximate) last-used instruction number.
  * 
  * 1. On MAP, set the frame's last-used to the current inst #.
  * 2. When you need a victim, scan starting at hand.
- *      If a page’s referenced bit is 1, update its last-used number 
- *      to the current instruction and clear the bit. 
  *      If the bit is 0 and 50 or more instructions have passed 
  *      since its last recorded use, pick that frame and stop.
- * 3. If you scan every frame without finding one that old, pick the frame with the oldest last-used number. 
+ *      If a page’s referenced bit is 1, update its last-used 
+ *      to the current instruction and clear the bit.
+ * 3. If you scan every frame without finding a victim, pick the frame with the oldest last-used number. 
  *      For a tie, keep the first frame you saw. Move hand to the frame after the victim.
  */
 

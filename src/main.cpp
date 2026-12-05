@@ -11,14 +11,12 @@
 #include "parser.hpp"
 #include "process.hpp"
 
-// Usage: ./mmu –f<num_frames> -a<algo> [-o<options>] inputfile randomfile
-
 bool OUTPUT_OPTION_O_FLAG;  // print trace
 bool OUTPUT_OPTION_P_FLAG;  // print process tables at the end of simulation
 bool OUTPUT_OPTION_F_FLAG;  // print frame table
 bool OUTPUT_OPTION_S_FLAG;  // print per-process stats
 
-// cost/cycles for each operation
+// Cost (# cycles) for each operation.
 const std::map<std::string, int> COSTS = {
     {"r", 1},
     {"w", 1},
@@ -36,7 +34,7 @@ const std::map<std::string, int> COSTS = {
 };
 
 unsigned long long TOTAL_COST = 0;
-int INST_INDEX = 0;
+int CURR_INST_INDEX = 0;
 
 std::ifstream INPUT_FILE;
 std::string INPUT_LINE;
@@ -93,7 +91,7 @@ void evict_frame(FTE* victim_fte)
 void process_exit_cleanup(int pid)
 {
     // Exit current process.
-    // Walk its page table in order, unmap resident pages,
+    // Walk its page table, unmap resident pages,
     // write back dirty file-mapped pages with FOUT,
     // and return the frames to the free pool.
 
@@ -141,10 +139,10 @@ void Simulation()
 
     while (getNextInstruction(INPUT_FILE, INPUT_LINE, inst_type, inst_val)) {
         if (OUTPUT_OPTION_O_FLAG) {
-            std::cout << INST_INDEX << ": ==> " << inst_type << ' ' << inst_val << '\n';
+            std::cout << CURR_INST_INDEX << ": ==> " << inst_type << ' ' << inst_val << '\n';
         }
 
-        ++INST_INDEX;
+        ++CURR_INST_INDEX;
 
         if (inst_type == 'c') {
             // Context switch, inst_val = pid.
@@ -161,6 +159,7 @@ void Simulation()
             // Access the current process's virtual page, inst_val = vpage.
             // Once the page is present, set its referenced bit.
             // For a write, report SEGPROT if protected or set the modified bit.
+
             TOTAL_COST += COSTS.at(inst_type == 'r' ? "r" : "w");
             Process& proc = PROCESSES[curr_proc_pid];
             int vpage = inst_val;
@@ -187,7 +186,7 @@ void Simulation()
                 FTE* fte = FRAME_TABLE.get_fte(frame_index);
 
                 if (fte->pid != -1) {
-                    // frame was not free
+                    // frame is not free
                     evict_frame(fte);
                 }
 
@@ -211,8 +210,9 @@ void Simulation()
                 // Update frame with new pid, vpage.
                 fte->pid = curr_proc_pid;
                 fte->vpage = vpage;
-                fte->age_reset();
-                fte->last_used_inst_index = INST_INDEX;
+
+                fte->age_reset();       // For AGING
+                fte->last_used_inst_index = CURR_INST_INDEX;    // For Working Set
 
                 pte.setFrameNumber(frame_index);
                 pte.setPresent(true);
@@ -261,7 +261,7 @@ void Simulation()
                       << " FO=" << stats.fouts << " Z=" << stats.zeros
                       << " SV=" << stats.segv << " SP=" << stats.segprot << '\n';
         }
-        std::cout << "TOTALCOST " << INST_INDEX << ' ' << num_context_switch
+        std::cout << "TOTALCOST " << CURR_INST_INDEX << ' ' << num_context_switch
                   << ' ' << num_proc_exit << ' ' << TOTAL_COST << ' ' << sizeof(PTE) << '\n';
     }
 }
@@ -374,7 +374,7 @@ int main(int argc, char *argv[])
             break;
         }
         case Frame_Eviction_Policy::ESC: {
-            PAGER = new ESC_Pager(FRAME_TABLE, PROCESSES, INST_INDEX);
+            PAGER = new ESC_Pager(FRAME_TABLE, PROCESSES, CURR_INST_INDEX);
             break;
         }
         case Frame_Eviction_Policy::AGING: {
@@ -382,7 +382,7 @@ int main(int argc, char *argv[])
             break;
         }
         case Frame_Eviction_Policy::WORKING_SET: {
-            PAGER = new Working_Set_Pager(FRAME_TABLE, PROCESSES, INST_INDEX);
+            PAGER = new Working_Set_Pager(FRAME_TABLE, PROCESSES, CURR_INST_INDEX);
             break;
         }
         case Frame_Eviction_Policy::FIFO:

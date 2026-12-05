@@ -2,7 +2,7 @@
 
 I am revisiting one of the labs from my Operating Systems class (NYU Fall 2024, Professor Hubertus Franke) for fun and to brush up on my C++.
 
-This lab simulates processes issuing reads and writes, which can cause page faults. We assume a simple machine where each process has 64 virtual pages and all processes share up to 128 physical frames. The page count is fixed, and the frame count is set by a command-line argument.
+This lab simulates processes issuing reads and writes, which can lead to page faults. We assume a simple machine where each process has 64 virtual pages and all processes share up to 128 physical frames. The page count is fixed, and the frame count is set by a command-line argument.
 
 The input file first describes each process, including how many virtual memory areas (VMAs) it has and whether each one is write-protected or file-mapped. It then lists the instructions to simulate: context switches, reads, writes, and process exits.
 
@@ -23,8 +23,6 @@ How to run the program:
 ./mmu –f<num_frames> -a<algo> [-o<options>] inputfile rfile
 ```
 
-Arguments can be provided in any order.
-
 * `-f` sets the number of frames (can be up to 128).
 * `-a` sets the eviction algorithm (`f`, `r`, `c`, `e`, `a`, `w`). More below.
 * `-o` sets output options.
@@ -32,6 +30,8 @@ Arguments can be provided in any order.
     * `P` prints the page table for each process at the end of the simulation.
     * `F` prints the frame table at the end of the simulation.
     * `S` prints per-process and overall metrics.
+
+Arguments can be provided in any order.
 
 `rfile` is a file containing random numbers. It is used to seed a uniform repeatable behavior.
 
@@ -42,7 +42,7 @@ When no free frame is available, we have to evict one. The replacement policy de
 - **FIFO (`-af`)** — Evict the frame at the hand, then advance the hand, wrapping around the frame table.
 - **Random (`-ar`)** — Pick a frame using the numbers in `rfile`.
 - **Clock (`-ac`)** — Like FIFO, but give recently accessed pages a second chance based on their `referenced` bit.
-- **Enhanced Second Chance (`-ae`)** — Use both the `referenced` and `modified` bits to choose a frame.
+- **Enhanced Second Chance (`-ae`)** — Use both the `referenced` and `modified` bits to choose the victim. ESC also periodically resets the r-bit of all mapped pages.
 - **Aging (`-aa`)** — Keep a weighted score (`age`) for each frame and evict the frame with the lowest score.
 - **Working Set (`-aw`)** — Track roughly when each frame was last used and look for one that hasn’t been used recently.
 
