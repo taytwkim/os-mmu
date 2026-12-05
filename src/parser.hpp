@@ -12,14 +12,6 @@ void parseRandomFile(
     std::vector<int>& RAND_VALS
 );
 
-// Get next random number, wrap around if necessary.
-int getRandom(
-    const int& NUM_RAND_VALS,
-    const std::vector<int>& RAND_VALS,
-    int& RAND_INDEX,
-    int burst
-);
-
 // Create Process objects and push them to PROCESSES.
 bool parseProcessFromInputFile(
     std::ifstream& INPUT_FILE,

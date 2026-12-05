@@ -43,7 +43,6 @@ std::string INPUT_LINE;
 std::ifstream RAND_FILE;
 std::vector<int> RAND_VALS; 
 int NUM_RAND_VALS;
-int RAND_INDEX;
 
 Frame_Eviction_Policy POLICY;
 std::vector<Process> PROCESSES;
@@ -294,7 +293,7 @@ int main(int argc, char *argv[])
                         break;
                     }
                     case 'e': {
-                        POLICY = Frame_Eviction_Policy::ENHANCED_SECOND_CHANCE;
+                        POLICY = Frame_Eviction_Policy::ESC;
                         break;
                     }
                     case 'a': {
@@ -366,7 +365,12 @@ int main(int argc, char *argv[])
 
     FRAME_TABLE = Frame_Table(num_frames);
     FIFO_Pager fifo(FRAME_TABLE);
-    PAGER = &fifo;
+    Random_Pager random(FRAME_TABLE, RAND_VALS);
+    if (POLICY == Frame_Eviction_Policy::RANDOM) {
+        PAGER = &random;
+    } else {
+        PAGER = &fifo;
+    }
     
     Simulation();
     

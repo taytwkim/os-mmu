@@ -21,18 +21,6 @@ void parseRandomFile(
     }
 }
 
-int getRandom(
-    const int& NUM_RAND_VALS,
-    const std::vector<int>& RAND_VALS,
-    int& RAND_INDEX,
-    int burst
-)
-{
-    int val = 1 + (RAND_VALS[RAND_INDEX % NUM_RAND_VALS] % burst);
-    ++RAND_INDEX;
-    return val;
-}
-
 static bool readNextValidInputLine(
     std::ifstream& INPUT_FILE,
     std::string& INPUT_LINE

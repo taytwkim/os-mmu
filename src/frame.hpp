@@ -7,7 +7,7 @@ enum Frame_Eviction_Policy {
     FIFO,
     RANDOM,
     CLOCK,
-    ENHANCED_SECOND_CHANCE,
+    ESC,    // Enhanced Second Chance
     AGING,
     WORKING_SET
 };

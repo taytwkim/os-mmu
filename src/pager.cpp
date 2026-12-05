@@ -11,12 +11,27 @@ int Pager::get_frame()
     return frame;
 }
 
+// ========== FIFO ========== //
+
 FIFO_Pager::FIFO_Pager(Frame_Table& frame_table)
-    : Pager(frame_table), hand(0), num_frames(frame_table.get_num_frames()) {}
+    : Pager(frame_table), num_frames(frame_table.get_num_frames()), hand(0) {}
 
 int FIFO_Pager::select_victim_frame()
 {
     int victim = hand;
     hand = (hand + 1) % num_frames;
+    return victim;
+}
+
+// ========== RANDOM ========== //
+
+Random_Pager::Random_Pager(Frame_Table& frame_table, const std::vector<int>& rand_vals)
+    : Pager(frame_table), num_frames(frame_table.get_num_frames()),
+      num_rand_val(rand_vals.size()), rand_vals(rand_vals), rand_index(0) {}
+
+int Random_Pager::select_victim_frame()
+{
+    int victim = rand_vals[rand_index] % num_frames;
+    rand_index = (rand_index + 1) % num_rand_val;
     return victim;
 }
